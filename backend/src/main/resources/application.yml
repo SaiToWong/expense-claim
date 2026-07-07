@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: expense-claim-ai-agent-backend
+  datasource:
+    url: ${APP_DB_URL:jdbc:h2:file:./data/expense-claim;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
+    username: ${APP_DB_USERNAME:sa}
+    password: ${APP_DB_PASSWORD:}
+    driver-class-name: ${APP_DB_DRIVER:org.h2.Driver}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+  tomcat:
+    uri-encoding: UTF-8
+
+app:
+  storage:
+    local:
+      root: ${APP_STORAGE_ROOT:./data/object-storage}
+  ocr:
+    tesseract:
+      command: ${APP_TESSERACT_COMMAND:tesseract}
+      language: ${APP_TESSERACT_LANGUAGE:eng}
+      timeout-seconds: ${APP_TESSERACT_TIMEOUT:60}
+  pdf:
+    ocr:
+      dpi: ${APP_PDF_OCR_DPI:180}
+    searchable-text-min-chars: ${APP_PDF_SEARCHABLE_TEXT_MIN_CHARS:40}
+  jwt:
+    secret: ${APP_JWT_SECRET:ac002-expense-claim-mvp-jwt-secret-key-2026}
+    expiration-ms: ${APP_JWT_EXPIRATION_MS:86400000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
