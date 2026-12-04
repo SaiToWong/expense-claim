@@ -1,4 +1,5 @@
 import { AuthUser, AuthUserRole } from './authStorage';
+import { resolveApiUrl } from './httpClient';
 
 export type LoginResponse = {
   token: string;
@@ -8,7 +9,7 @@ export type LoginResponse = {
 };
 
 export async function login(username: string, password: string): Promise<LoginResponse> {
-  const res = await fetch('/api/auth/login', {
+  const res = await fetch(resolveApiUrl('/api/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),

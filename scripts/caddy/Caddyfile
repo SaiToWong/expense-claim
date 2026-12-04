@@ -1,0 +1,7 @@
+# Fallback only. Prefer scripts/start-internal.bat (one Java process on port 80).
+# Caddy also has to bind port 80. It does not bypass a port that Windows will not give you.
+# Start the jar with SERVER_PORT=8080 and SERVER_ADDRESS=127.0.0.1 so other offices
+# reach only this proxy, and so PostgreSQL stays on localhost.
+:80 {
+	reverse_proxy 127.0.0.1:8080
+}
