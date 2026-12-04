@@ -7,6 +7,9 @@ backend/data/
 frontend/node_modules/
 frontend/dist/
 
+# UI copied into the jar by scripts/build-internal.bat
+backend/src/main/resources/static/
+
 # runtime
 *.log
 .DS_Store

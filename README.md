@@ -28,7 +28,7 @@
 - `backend/` Spring Boot API
 - `frontend/` React + Vite UI
 - `docker-compose.yml` 本机 PostgreSQL（已安装 Docker 时的一种启动方式，不是必须）
-- `scripts/` 启动辅助脚本
+- `scripts/` 启动辅助脚本。公司内网用 `init-postgres-zip.bat`、`build-internal.bat`、`start-internal.bat`
 
 ## 快速启动
 
@@ -52,6 +52,8 @@ npm install
 npm run dev
 ```
 默认地址：`http://localhost:5173`
+
+上面两步是本机开发：浏览器只打开你自己的 `localhost:5173`，接口在 `localhost:8080`。给其他办公室用时不要这样开，也不要运行 `scripts/start.bat`（那个脚本会拉 localtunnel）。用下面的「公司内网部署」。
 
 前端包含三个角色页签：
 - Applicant
@@ -128,6 +130,219 @@ export APP_DB_DRIVER=org.postgresql.Driver
 ```
 
 Flyway 在后端启动时执行 `backend/src/main/resources/db/migration`（PostgreSQL 语法：`identity`、`timestamp with time zone`、`boolean`）。`docker-compose.yml` 里的库名、用户、密码与上述默认值一致。
+
+## 公司内网部署（Windows 虚拟机，不用 Docker）
+
+这一节给公司 Windows 虚拟机用。没有管理员权限，不能安装 Docker Desktop。PostgreSQL 用已经解压的目录，不走安装程序。
+
+其他办公室的同事只用浏览器打开 `http://<这台机器的公司 IP>/`。页面和接口都在 **80** 端口，由 **一个 Java 进程** 提供。前端请求的是当前网址上的 `/api/...`，不会去连 `localhost:8080`。同事不要用 `localhost`，不要加 `:8080` 或 `:5173`。
+
+数据库只留在这台机器上。`5432` 只监听 localhost。不要把 `APP_DB_URL` 指到别的办公室，也不要让同事的电脑连接 `5432`。上面「同事要共用一个库」说的是应用自己去连 PostgreSQL；这台虚拟机不是那种做法。
+
+下面命令假设代码在 `C:\Users\aws\Downloads\expense-claim`。三个 bat 用自己所在的目录找代码，所以仓库放在别的路径时，直接运行 bat 即可，不必改脚本里的仓库路径。JDK、Node、Maven 沿用这台机器上已有的免安装目录。
+
+| 用途 | 路径 |
+| --- | --- |
+| 代码 | `C:\Users\aws\Downloads\expense-claim` |
+| JDK | `C:\jdk-17.0.19+10` |
+| Node | `C:\node-v22.20.0-win-x64\node-v22.20.0-win-x64` |
+| Maven（mvnd） | `C:\maven-mvnd-1.0.6-windows-amd64` |
+| Git | `C:\PortableGit` |
+| PostgreSQL 程序 | `C:\Users\aws\Downloads\pgsql` |
+| PostgreSQL 数据 | `C:\Users\aws\Downloads\pgdata` |
+| 数据库 / 用户 / 密码 | `expense_claim` / `expense` / `expense` |
+| 数据库地址 | `127.0.0.1:5432`（只本机） |
+| 同事访问 | `http://<公司 IPv4>/` |
+
+### 1. 取出这份代码（一次）
+
+在命令提示符里：
+
+```bat
+set PATH=C:\PortableGit\cmd;%PATH%
+cd /d C:\Users\aws\Downloads
+git clone https://github.com/SaiToWong/expense-claim.git
+cd /d C:\Users\aws\Downloads\expense-claim
+git fetch origin cursor/windows-internal-deploy-4241
+git checkout cursor/windows-internal-deploy-4241
+```
+
+### 2. 初始化 PostgreSQL（只跑一次）
+
+数据目录里还没有库时运行。已经有 `C:\Users\aws\Downloads\pgdata\PG_VERSION` 就不要再跑，脚本也会拒绝，避免把数据清掉。
+
+```bat
+C:\Users\aws\Downloads\expense-claim\scripts\init-postgres-zip.bat
+```
+
+脚本做的事：
+
+```bat
+set PGBIN=C:\Users\aws\Downloads\pgsql\bin
+set PGDATA=C:\Users\aws\Downloads\pgdata
+C:\Users\aws\Downloads\pgsql\bin\initdb.exe -D C:\Users\aws\Downloads\pgdata -U expense --pwfile=%TEMP%\expense-claim-pg-init-password.txt -A scram-sha-256 -E UTF8 --no-locale
+C:\Users\aws\Downloads\pgsql\bin\pg_ctl.exe -D C:\Users\aws\Downloads\pgdata -l C:\Users\aws\Downloads\pgdata\postgres.log -o "-h localhost -p 5432" start
+set PGPASSWORD=expense
+C:\Users\aws\Downloads\pgsql\bin\psql.exe -U expense -h 127.0.0.1 -p 5432 -d postgres -c "CREATE DATABASE expense_claim OWNER expense;"
+```
+
+密码文件只有一行 `expense`，用完即删。`initdb` 的超级用户就是 `expense`，密码 `expense`。`listen_addresses` 写成 `localhost`，端口 `5432`。启动参数 `-h localhost -p 5432` 再锁一次，不监听公司网卡。
+
+不要在 `C:\Users\aws\Downloads\pgdata\pg_hba.conf` 里加入 `0.0.0.0/0`。不要把 `listen_addresses` 改成 `*`。
+
+确认只监听本机：
+
+```bat
+netstat -ano | findstr :5432
+```
+
+只能看到 `127.0.0.1:5432` 或 `[::1]:5432`。不能看到 `0.0.0.0:5432`。
+
+### 3. 构建前端和后端 jar
+
+```bat
+C:\Users\aws\Downloads\expense-claim\scripts\build-internal.bat
+```
+
+等价于：
+
+```bat
+set JAVA_HOME=C:\jdk-17.0.19+10
+set NODE_HOME=C:\node-v22.20.0-win-x64\node-v22.20.0-win-x64
+set MVND_HOME=C:\maven-mvnd-1.0.6-windows-amd64
+set PATH=%JAVA_HOME%\bin;%MVND_HOME%\bin;%NODE_HOME%;%PATH%
+cd /d C:\Users\aws\Downloads\expense-claim\frontend
+call npm ci
+call npm run build
+node C:\Users\aws\Downloads\expense-claim\scripts\check-same-origin.mjs
+rmdir /s /q C:\Users\aws\Downloads\expense-claim\backend\src\main\resources\static
+mkdir C:\Users\aws\Downloads\expense-claim\backend\src\main\resources\static
+xcopy /e /i /y C:\Users\aws\Downloads\expense-claim\frontend\dist\* C:\Users\aws\Downloads\expense-claim\backend\src\main\resources\static\
+cd /d C:\Users\aws\Downloads\expense-claim\backend
+call mvnd -B -DskipTests package
+```
+
+构建会检查打包后的页面里没有 `localhost:8080`。静态文件在 `frontend\dist`，并复制进 jar。产物：
+
+`C:\Users\aws\Downloads\expense-claim\backend\target\expense-claim-ai-agent-backend-0.2.0.jar`
+
+### 4. 启动（一个进程，80 端口同时提供页面和接口）
+
+每次要给同事用时，在一个一直开着的命令提示符里运行：
+
+```bat
+C:\Users\aws\Downloads\expense-claim\scripts\start-internal.bat
+```
+
+脚本会先保证 PostgreSQL 以 localhost 起来，并查询 `SHOW listen_addresses`。结果里如果出现 `*`，脚本拒绝启动网站。然后启动：
+
+```bat
+set JAVA_HOME=C:\jdk-17.0.19+10
+set PATH=%JAVA_HOME%\bin;%PATH%
+set SERVER_PORT=80
+set SERVER_ADDRESS=0.0.0.0
+set APP_DB_URL=jdbc:postgresql://127.0.0.1:5432/expense_claim
+set APP_DB_USERNAME=expense
+set APP_DB_PASSWORD=expense
+set APP_DB_DRIVER=org.postgresql.Driver
+set APP_STATIC_DIR=C:\Users\aws\Downloads\expense-claim\frontend\dist
+set APP_STORAGE_ROOT=C:\Users\aws\Downloads\expense-claim\data\object-storage
+cd /d C:\Users\aws\Downloads\expense-claim\backend
+java -jar target\expense-claim-ai-agent-backend-0.2.0.jar
+```
+
+本机自检：浏览器打开 `http://127.0.0.1/` 应出现登录页。`http://127.0.0.1/actuator/health` 应返回 `{"status":"UP"}`。不要把健康检查地址发给同事当入口，同事只用网站根路径。
+
+关掉这个窗口，网站就停。PostgreSQL 由 `pg_ctl` 拉起，注销或重启后也会停。
+
+### 5. 同事用哪个网址
+
+在这台虚拟机上：
+
+```bat
+ipconfig
+```
+
+看公司网卡的 IPv4，例如 `10.1.2.3`。告诉同事打开：
+
+```text
+http://10.1.2.3/
+```
+
+把 `10.1.2.3` 换成 `ipconfig` 里的地址。末尾的 `/` 可以有。不要写成 `http://10.1.2.3:8080/`，不要写成 `http://localhost/`。
+
+### 6. 什么必须留在这台机器上
+
+- **5432**：只监听 localhost。防火墙不要放行 5432。不要把数据库端口告诉同事。
+- **数据库密码 `expense`**：只出现在这台机器的环境变量和 PostgreSQL 里。不要写进前端，不要发到别的办公室，不要放进同事打开的网址。
+- 附件文件在 `C:\Users\aws\Downloads\expense-claim\data\object-storage`，不在网页目录里。
+
+### 7. 这台电脑必须一直开着
+
+没有管理员权限，不能把 PostgreSQL 或 Java 注册成 Windows 服务，也不能靠服务在没人登录时自己起来。
+
+请保持：
+
+- 电源开着，不要关机
+- 不要睡眠，不要休眠
+- 用户 `aws` 保持登录。锁屏可以，注销不行
+
+重启之后，用 `aws` 登录，再运行一次 `scripts\start-internal.bat`，并留着那个窗口。
+
+可选：给当前用户建一个登录时启动的任务。这不需要管理员，但也只有 `aws` 登录之后才会跑，不能代替「电脑开着、有人登录」。
+
+```bat
+schtasks /Create /F /TN ExpenseClaimInternal /SC ONLOGON /RL LIMITED /TR "C:\Users\aws\Downloads\expense-claim\scripts\start-internal.bat"
+```
+
+登录后应留下一个命令行窗口。关掉窗口，网站就停。窗口没出现就再手动运行 `start-internal.bat`。
+
+### 8. 80 端口和管理员
+
+Windows 没有 Linux 那种「1024 以下必须 root」的限制。**Java 直接监听 80，一般不需要管理员**，只要没有别的程序占着 80。`start-internal.bat` 走的就是这一条：一个进程同时提供页面和 `/api`。
+
+先看 80 是不是空的：
+
+```bat
+netstat -ano | findstr ":80"
+```
+
+关注 `LISTENING` 且本地地址以 `:80` 结尾的行（`:8080` 不算）。常见占用是 IIS。停掉系统服务需要管理员。
+
+绑定失败时，日志里会有 `Address already in use` 或 `Access is denied`。这时：
+
+- 用户目录里的 Caddy **同样要绑定 80**，绕不过「端口被占用」或「系统拒绝绑定」
+- 请 IT 释放 TCP 80，或添加入站规则放行 **TCP 80**。添加防火墙规则需要管理员
+- 只请求放行 80。不要请求开放 5432
+
+防火墙和「能不能 listen」是两件事。程序可以在本机听 80，但公司网卡的入站仍可能被 Windows 防火墙挡住。同事打不开页面、本机 `http://127.0.0.1/` 却正常时，把现象交给 IT，只放行 TCP 80。
+
+只有在 Java 报 `Access is denied`、而且 `netstat` 确认没有程序在听 80 时，才用下面的备用方式。把 [Caddy](https://github.com/caddyserver/caddy/releases/latest) 的 Windows amd64 zip 解压到用户目录（不需要安装、不需要管理员），例如 `C:\Users\aws\Downloads\caddy\caddy.exe`。一个窗口把 Java 只绑在本机 8080，另一个窗口用 Caddy 听 80 并转到本机 8080。同事仍然只打开 `http://<公司 IP>/`，浏览器不会看到 8080。
+
+窗口 A：
+
+```bat
+set JAVA_HOME=C:\jdk-17.0.19+10
+set PATH=%JAVA_HOME%\bin;%PATH%
+set SERVER_PORT=8080
+set SERVER_ADDRESS=127.0.0.1
+set APP_DB_URL=jdbc:postgresql://127.0.0.1:5432/expense_claim
+set APP_DB_USERNAME=expense
+set APP_DB_PASSWORD=expense
+set APP_DB_DRIVER=org.postgresql.Driver
+set APP_STATIC_DIR=C:\Users\aws\Downloads\expense-claim\frontend\dist
+set APP_STORAGE_ROOT=C:\Users\aws\Downloads\expense-claim\data\object-storage
+cd /d C:\Users\aws\Downloads\expense-claim\backend
+java -jar target\expense-claim-ai-agent-backend-0.2.0.jar
+```
+
+窗口 B：
+
+```bat
+C:\Users\aws\Downloads\caddy\caddy.exe run --config C:\Users\aws\Downloads\expense-claim\scripts\caddy\Caddyfile
+```
+
+Caddy 如果也报绑定失败，就停在这里找 IT 处理 80 端口。不要改成把 PostgreSQL 暴露到公司网。
 
 ## 已验证
 - 后端 `mvn package` 通过

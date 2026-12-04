@@ -13,7 +13,7 @@ export class ApiError extends Error {
     this.isNetworkError = options?.isNetworkError ?? false;
     this.rawMessage = options?.rawMessage;
     if (options?.cause !== undefined) {
-      this.cause = options.cause;
+      Object.defineProperty(this, 'cause', { configurable: true, writable: true, value: options.cause });
     }
   }
 }
@@ -84,9 +84,28 @@ async function parseJsonSafe<T>(res: Response): Promise<T> {
   }
 }
 
+/**
+ * Company deploy serves the built UI from the API process.
+ * A production build always uses the page's own host, so http://<server-ip>/ calls /api there.
+ * It does not call localhost:8080. Dev may prepend VITE_API_BASE_URL; leave that empty to use the Vite proxy.
+ */
+export function resolveApiUrl(input: RequestInfo | URL): RequestInfo | URL {
+  if (typeof input !== 'string' || !input.startsWith('/')) {
+    return input;
+  }
+  if (import.meta.env.PROD) {
+    return input;
+  }
+  const base = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/$/, '');
+  if (!base) {
+    return input;
+  }
+  return base + input;
+}
+
 export async function apiFetch<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
   try {
-    const res = await fetch(input, { credentials: 'include', ...init, headers: mergeHeaders(init) });
+    const res = await fetch(resolveApiUrl(input), { credentials: 'include', ...init, headers: mergeHeaders(init) });
     return await parseJsonSafe<T>(res);
   } catch (error) {
     if (error instanceof ApiError) throw error;

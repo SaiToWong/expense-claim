@@ -21,8 +21,14 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  web:
+    resources:
+      # UI files are registered by StaticResourceConfig so one process can serve the built frontend.
+      add-mappings: false
 
 server:
+  # Dev stays on 8080. The company VM sets SERVER_PORT=80 and SERVER_ADDRESS=0.0.0.0.
+  address: ${SERVER_ADDRESS:0.0.0.0}
   port: ${SERVER_PORT:8080}
   servlet:
     encoding:
@@ -33,6 +39,9 @@ server:
     uri-encoding: UTF-8
 
 app:
+  static:
+    # Optional directory of `npm run build` output. Empty uses classpath:/static/ inside the jar.
+    dir: ${APP_STATIC_DIR:}
   storage:
     local:
       root: ${APP_STORAGE_ROOT:./data/object-storage}

@@ -113,10 +113,10 @@ export default function App() {
 
       {authUser.role === 'APPLICANT' && <ApplicantWorkspacePage />}
       {authUser.role === 'APPROVER' && claim && (
-        <ApproverPage initialClaimId={claim.claimId} onChanged={() => refreshClaim(claim.claimId)} />
+        <ApproverPage initialClaimId={claim.claimId} onChanged={async () => { await refreshClaim(claim.claimId); }} />
       )}
       {authUser.role === 'ACCOUNTS' && claim && (
-        <AccountsPage initialClaimId={claim.claimId} onChanged={() => refreshClaim(claim.claimId)} />
+        <AccountsPage initialClaimId={claim.claimId} onChanged={async () => { await refreshClaim(claim.claimId); }} />
       )}
     </div>
   );
